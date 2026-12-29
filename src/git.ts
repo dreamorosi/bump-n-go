@@ -1,4 +1,4 @@
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { logger } from './logger.js';
 import type { RawCommit } from './types.js';
 
@@ -10,11 +10,13 @@ import type { RawCommit } from './types.js';
  */
 const getLastTag = (cwd: string): string | null => {
 	try {
-		return execSync('git describe --tags --abbrev=0', { cwd })
+		return execFileSync('git', ['describe', '--tags', '--abbrev=0'], {
+			cwd,
+		})
 			.toString()
 			.trim();
 	} catch (error) {
-		logger.error(
+		logger.debug(
 			`No git tags found in ${cwd}: ${error instanceof Error ? error.message : String(error)}`
 		);
 		return null;
@@ -29,7 +31,9 @@ const getLastTag = (cwd: string): string | null => {
  */
 const getFirstCommit = (cwd: string): string | null => {
 	try {
-		return execSync('git rev-list --max-parents=0 HEAD', { cwd })
+		return execFileSync('git', ['rev-list', '--max-parents=0', 'HEAD'], {
+			cwd,
+		})
 			.toString()
 			.trim();
 	} catch (error) {
@@ -49,8 +53,9 @@ const getFirstCommit = (cwd: string): string | null => {
  */
 const getChangedFiles = (cwd: string, commitHash: string): string[] => {
 	try {
-		const output = execSync(
-			`git show --name-only --pretty=format: ${commitHash}`,
+		const output = execFileSync(
+			'git',
+			['show', '--name-only', '--pretty=format:', commitHash],
 			{ cwd }
 		)
 			.toString()
@@ -80,7 +85,7 @@ const getFileDiff = (
 	filePath: string
 ): string => {
 	try {
-		const output = execSync(`git show ${commitHash} -- "${filePath}"`, {
+		const output = execFileSync('git', ['show', commitHash, '--', filePath], {
 			cwd,
 		}).toString();
 
@@ -101,16 +106,17 @@ const getFileDiff = (
  * @returns array of raw commit objects
  */
 const getCommitsSinceTag = (cwd: string, tag: string | null): RawCommit[] => {
-	const format = '%H%n%s%n%b%n==END==';
-	const range = tag ? `${tag}..HEAD` : '';
+	const args = ['log'];
+	if (tag) {
+		args.push(`${tag}..HEAD`);
+	}
+	args.push('-z', '--pretty=format:%H%n%s%n%b');
 
 	try {
-		const output = execSync(`git log ${range} --pretty=format:"${format}"`, {
-			cwd,
-		}).toString();
+		const output = execFileSync('git', args, { cwd }).toString();
 
-		const commits = [];
-		const commitChunks = output.split('==END==\n');
+		const commits: RawCommit[] = [];
+		const commitChunks = output.split('\0');
 
 		for (const chunk of commitChunks) {
 			if (!chunk.trim()) continue;
@@ -134,9 +140,9 @@ const getCommitsSinceTag = (cwd: string, tag: string | null): RawCommit[] => {
 };
 
 export {
-	getLastTag,
-	getFirstCommit,
 	getChangedFiles,
-	getFileDiff,
 	getCommitsSinceTag,
+	getFileDiff,
+	getFirstCommit,
+	getLastTag,
 };

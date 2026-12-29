@@ -72,7 +72,7 @@ afterEach(() => {
 	delete process.env.GITHUB_OUTPUT;
 });
 
-it('returns early for invalid version bump type', async () => {
+it('throws for invalid version bump type', async () => {
 	// Prepare
 	const options = {
 		root: '/test',
@@ -80,11 +80,8 @@ it('returns early for invalid version bump type', async () => {
 		verbose: false,
 	};
 
-	// Act
-	await processMonorepo(options);
-
-	// Assess
-	expect(mocks.logger.error).toHaveBeenCalledWith(
+	// Act & Assess
+	await expect(processMonorepo(options)).rejects.toThrow(
 		'Invalid type provided: invalid. Valid types are: major, minor, patch'
 	);
 	expect(mocks.getLastTag).not.toHaveBeenCalled();
@@ -604,6 +601,52 @@ it('writes to GITHUB_OUTPUT when environment variable is set', async () => {
 		'new_version=1.0.1\n'
 	);
 	expect(mocks.logger.info).toHaveBeenCalledWith('New version: 1.0.1');
+});
+
+it('falls back to package.json version when last tag is not semver', async () => {
+	// Prepare
+	const options = {
+		root: '/test',
+		type: 'patch',
+		verbose: false,
+	};
+	const commits: RawCommit[] = [];
+	const workspaces: Record<string, Workspace> = {};
+
+	mocks.getLastTag.mockReturnValue('release-2024');
+	mocks.getCommitsSinceTag.mockReturnValue(commits);
+	mocks.readWorkspaces.mockReturnValue(workspaces);
+	mocks.parseCommits.mockReturnValue({
+		workspaceChanged: true,
+		workspaces,
+	});
+	mocks.getFirstCommit.mockReturnValue('abc123');
+	mocks.join.mockReturnValue('/test/package.json');
+	mocks.readFileSync.mockReturnValue(
+		JSON.stringify({
+			name: 'test-monorepo',
+			version: '1.2.3',
+			repository: {
+				url: 'git+https://github.com/user/repo.git',
+			},
+		})
+	);
+
+	// Act
+	await processMonorepo(options);
+
+	// Assess
+	expect(mocks.logger.debug).toHaveBeenCalledWith(
+		'Using package.json version as baseline: 1.2.3'
+	);
+	expect(mocks.logger.info).toHaveBeenCalledWith('New version: 1.2.4');
+	expect(mocks.updateChangelogs).toHaveBeenCalledWith(
+		'/test',
+		workspaces,
+		'1.2.4',
+		'https://github.com/user/repo/compare/abc123...v1.2.4',
+		'https://github.com/user/repo'
+	);
 });
 
 it('handles invalid version string in package.json by falling back to 0.0.0', async () => {

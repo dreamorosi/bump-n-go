@@ -18,7 +18,8 @@ vi.mock('node:path', () => ({
 }));
 
 beforeEach(() => {
-	vi.clearAllMocks();
+	vi.resetAllMocks();
+	mocks.getChangedFiles.mockReturnValue([]);
 });
 
 it('parses commits and updates matching workspaces', () => {
@@ -223,6 +224,35 @@ it('detects breaking changes from notes', () => {
 	);
 });
 
+it('detects breaking changes from plural BREAKING CHANGES notes', () => {
+	// Prepare
+	const commits: RawCommit[] = [
+		{
+			hash: 'abc123',
+			subject: 'feat(workspace-a): add breaking feature',
+			body: 'BREAKING CHANGES: API has changed significantly',
+		},
+	];
+	const workspace1: Workspace = {
+		name: 'workspace-a',
+		shortName: 'workspace-a',
+		path: '/test/packages/workspace-a',
+		version: '1.0.0',
+		changed: false,
+		commits: [],
+		dependencyNames: [],
+		isPrivate: false,
+	};
+	const workspaces = { 'workspace-a': workspace1 };
+	const rootPath = '/test';
+
+	// Act
+	const result = parseCommits(commits, workspaces, rootPath);
+
+	// Assess
+	expect(result.workspaces['workspace-a'].commits[0].breaking).toBe(true);
+});
+
 it('handles dependabot group commits', () => {
 	// Prepare
 	const commits: RawCommit[] = [
@@ -306,6 +336,126 @@ it('handles individual dependency updates', () => {
 	expect(result.workspaces['workspace-a'].commits).toHaveLength(1);
 	expect(result.workspaces['workspace-b'].changed).toBe(false);
 	expect(result.workspaces['workspace-b'].commits).toHaveLength(0);
+});
+
+it('matches dependency names as whole package names only', () => {
+	// Prepare
+	const commits: RawCommit[] = [
+		{
+			hash: 'abc123',
+			subject: 'chore(deps): bump react-dom from 18.2.0 to 18.3.0',
+			body: '',
+		},
+		{
+			hash: 'def456',
+			subject: 'chore(deps): bump @scope/react from 18.2.0 to 18.3.0',
+			body: '',
+		},
+	];
+	const workspace1: Workspace = {
+		name: 'workspace-a',
+		shortName: 'workspace-a',
+		path: '/test/packages/workspace-a',
+		version: '1.0.0',
+		changed: false,
+		commits: [],
+		dependencyNames: ['react'],
+		isPrivate: false,
+	};
+	const workspaces = { 'workspace-a': workspace1 };
+	const rootPath = '/test';
+
+	// Act
+	const result = parseCommits(commits, workspaces, rootPath);
+
+	// Assess
+	expect(result.workspaceChanged).toBe(false);
+	expect(result.workspaces['workspace-a'].changed).toBe(false);
+});
+
+it('uses changed files to scope individual dependency updates', () => {
+	// Prepare
+	const commits: RawCommit[] = [
+		{
+			hash: 'abc123',
+			subject: 'chore(deps): bump lodash from 4.17.20 to 4.17.21',
+			body: '',
+		},
+	];
+	const workspace1: Workspace = {
+		name: 'workspace-a',
+		shortName: 'workspace-a',
+		path: '/test/packages/workspace-a',
+		version: '1.0.0',
+		changed: false,
+		commits: [],
+		dependencyNames: ['lodash'],
+		isPrivate: false,
+	};
+	const workspace2: Workspace = {
+		name: 'workspace-b',
+		shortName: 'workspace-b',
+		path: '/test/packages/workspace-b',
+		version: '1.0.0',
+		changed: false,
+		commits: [],
+		dependencyNames: ['lodash'],
+		isPrivate: false,
+	};
+	const workspaces = { 'workspace-a': workspace1, 'workspace-b': workspace2 };
+	const rootPath = '/test';
+
+	mocks.getChangedFiles.mockReturnValue(['packages/workspace-a/package.json']);
+	mocks.relative.mockImplementation((_root: string, workspacePath: string) =>
+		workspacePath.endsWith('workspace-a')
+			? 'packages/workspace-a'
+			: 'packages/workspace-b'
+	);
+	mocks.getFileDiff.mockReturnValue(`
+ "dependencies": {
++    "lodash": "^4.17.21",
+-    "lodash": "^4.17.20"
+ }
+`);
+
+	// Act
+	const result = parseCommits(commits, workspaces, rootPath);
+
+	// Assess
+	expect(result.workspaces['workspace-a'].changed).toBe(true);
+	expect(result.workspaces['workspace-a'].commits).toHaveLength(1);
+	expect(result.workspaces['workspace-b'].changed).toBe(false);
+	expect(result.workspaces['workspace-b'].commits).toHaveLength(0);
+});
+
+it('falls back to subject matching for dependency commits without a hash', () => {
+	// Prepare
+	const commits: RawCommit[] = [
+		{
+			hash: undefined,
+			subject: 'chore(deps): bump lodash from 4.17.20 to 4.17.21',
+			body: '',
+		},
+	];
+	const workspace1: Workspace = {
+		name: 'workspace-a',
+		shortName: 'workspace-a',
+		path: '/test/packages/workspace-a',
+		version: '1.0.0',
+		changed: false,
+		commits: [],
+		dependencyNames: ['lodash'],
+		isPrivate: false,
+	};
+	const workspaces = { 'workspace-a': workspace1 };
+
+	// Act
+	const result = parseCommits(commits, workspaces, '/test');
+
+	// Assess
+	expect(result.workspaceChanged).toBe(true);
+	expect(result.workspaces['workspace-a'].changed).toBe(true);
+	expect(mocks.getChangedFiles).not.toHaveBeenCalled();
 });
 
 it('skips private workspaces for dependency updates', () => {

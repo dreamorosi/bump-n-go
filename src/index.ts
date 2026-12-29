@@ -11,15 +11,6 @@ import type { BumpType } from './types.js';
 import { bumpVersions } from './version.js';
 import { readWorkspaces } from './workspace.js';
 
-// Suppress experimental warning about globSync to reduce noise, can be removed once Node.js makes it stable
-/* c8 ignore start */
-process.removeAllListeners('warning').on('warning', (err) => {
-	if (err.name !== 'ExperimentalWarning' && !err.message.includes('globSync')) {
-		console.warn(err);
-	}
-});
-/* c8 ignore stop */
-
 /**
  * Main function that processes a repository for changelog generation and version bumping.
  *
@@ -65,12 +56,11 @@ const processMonorepo = async (options: {
 	configureLogger(verbose);
 
 	if (type && !Object.keys(TypeHierarchy).includes(type)) {
-		logger.error(
+		throw new Error(
 			`Invalid type provided: ${type}. Valid types are: ${Object.keys(
 				TypeHierarchy
 			).join(', ')}`
 		);
-		return;
 	}
 
 	// Get the last tag
@@ -123,12 +113,13 @@ const processMonorepo = async (options: {
 	}
 
 	// Parse current version and check if it's a prerelease
+	const parsedLastTag = lastTag ? parse(lastTag) : null;
 	let currentVersion: SemVer;
-	if (lastTag) {
+	if (parsedLastTag) {
 		// Use git tag version if available
-		currentVersion = parse(lastTag) as SemVer;
+		currentVersion = parsedLastTag;
 	} else {
-		// Fall back to package.json version when no tags exist
+		// Fall back to package.json version when no valid tags exist
 		const rootPkgPath = join(root, 'package.json');
 		const rootPkg = JSON.parse(readFileSync(rootPkgPath, 'utf-8'));
 		const pkgVersion = rootPkg.version || '0.0.0';
@@ -181,7 +172,7 @@ const processMonorepo = async (options: {
 
 	// Generate version comparison link
 	let versionLink: string;
-	if (lastTag) {
+	if (parsedLastTag) {
 		versionLink = `${baseUrl}/compare/${lastTag}...v${newVersion}`;
 	} else {
 		const firstCommit = getFirstCommit(root);

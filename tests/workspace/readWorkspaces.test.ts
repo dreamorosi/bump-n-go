@@ -151,6 +151,98 @@ it('reads workspaces from object format', () => {
 	});
 });
 
+it('keeps workspaces with colliding short names', () => {
+	// Prepare
+	const root = '/test/root';
+	mocks.readFileSync.mockImplementationOnce((_path: string) =>
+		JSON.stringify({
+			name: 'root-pkg',
+			workspaces: ['packages/*'],
+		})
+	);
+	mocks.globSync.mockReturnValueOnce(['packages/a', 'packages/b']);
+	mocks.readFileSync
+		.mockImplementationOnce(() =>
+			JSON.stringify({
+				name: '@scope-a/utils',
+				version: '1.0.0',
+			})
+		)
+		.mockImplementationOnce(() =>
+			JSON.stringify({
+				name: '@scope-b/utils',
+				version: '2.0.0',
+			})
+		);
+
+	// Act
+	const result = readWorkspaces(root);
+
+	// Assess
+	expect(Object.keys(result)).toHaveLength(2);
+	expect(result.utils?.name).toBe('@scope-a/utils');
+	expect(result['@scope-b/utils']?.name).toBe('@scope-b/utils');
+});
+
+it('ignores duplicate workspace directories from overlapping patterns', () => {
+	// Prepare
+	const root = '/test/root';
+	mocks.readFileSync.mockImplementationOnce((_path: string) =>
+		JSON.stringify({
+			name: 'root-pkg',
+			workspaces: ['packages/*', 'packages/a'],
+		})
+	);
+	mocks.globSync
+		.mockReturnValueOnce(['packages/a', 'packages/b'])
+		.mockReturnValueOnce(['packages/a']);
+	mocks.readFileSync
+		.mockImplementationOnce(() =>
+			JSON.stringify({ name: 'pkg-a', version: '1.0.0' })
+		)
+		.mockImplementationOnce(() =>
+			JSON.stringify({ name: 'pkg-b', version: '1.0.0' })
+		);
+
+	// Act
+	const result = readWorkspaces(root);
+
+	// Assess
+	expect(Object.keys(result)).toHaveLength(2);
+	expect(result['pkg-a']?.name).toBe('pkg-a');
+	expect(result['pkg-b']?.name).toBe('pkg-b');
+});
+
+it('handles workspaces object without packages by treating root as workspace', () => {
+	// Prepare
+	const root = '/test/root';
+	mocks.readFileSync.mockImplementationOnce((_path: string) =>
+		JSON.stringify({
+			name: 'root-pkg',
+			version: '1.0.0',
+			workspaces: {},
+		})
+	);
+
+	// Act
+	const result = readWorkspaces(root);
+
+	// Assess
+	expect(mocks.globSync).not.toHaveBeenCalled();
+	expect(result).toEqual({
+		'root-pkg': {
+			name: 'root-pkg',
+			shortName: 'root-pkg',
+			path: '/test/root',
+			version: '1.0.0',
+			changed: false,
+			commits: [],
+			dependencyNames: [],
+			isPrivate: false,
+		},
+	});
+});
+
 it('handles empty or missing workspaces definition by treating root as workspace', () => {
 	// Prepare
 	const root = '/test/root';

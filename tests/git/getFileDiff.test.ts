@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { getFileDiff } from '../../src/git.js';
 
 const mocks = vi.hoisted(() => ({
-	execSync: vi.fn(),
+	execFileSync: vi.fn(),
 }));
 
 vi.mock('node:child_process', () => ({
-	execSync: mocks.execSync,
+	execFileSync: mocks.execFileSync,
 }));
 
 beforeEach(() => {
@@ -16,14 +16,15 @@ beforeEach(() => {
 it('returns file diff content', () => {
 	// Prepare
 	const mockDiff = 'diff --git a/file.ts b/file.ts\n+added line\n-removed line';
-	mocks.execSync.mockReturnValue(Buffer.from(mockDiff));
+	mocks.execFileSync.mockReturnValue(Buffer.from(mockDiff));
 
 	// Act
 	const result = getFileDiff('/test/path', 'abc123', 'src/file.ts');
 
 	// Assess
-	expect(mocks.execSync).toHaveBeenCalledWith(
-		'git show abc123 -- "src/file.ts"',
+	expect(mocks.execFileSync).toHaveBeenCalledWith(
+		'git',
+		['show', 'abc123', '--', 'src/file.ts'],
 		{
 			cwd: '/test/path',
 		}
@@ -33,7 +34,7 @@ it('returns file diff content', () => {
 
 it('returns empty string when getFileDiff command fails', () => {
 	// Prepare
-	mocks.execSync.mockImplementation(() => {
+	mocks.execFileSync.mockImplementation(() => {
 		throw new Error('Git command failed');
 	});
 
@@ -44,17 +45,18 @@ it('returns empty string when getFileDiff command fails', () => {
 	expect(result).toBe('');
 });
 
-it('properly quotes file path with spaces', () => {
+it('properly passes file paths with spaces', () => {
 	// Prepare
 	const mockDiff = 'diff content';
-	mocks.execSync.mockReturnValue(Buffer.from(mockDiff));
+	mocks.execFileSync.mockReturnValue(Buffer.from(mockDiff));
 
 	// Act
 	const result = getFileDiff('/test/path', 'abc123', 'src/file with spaces.ts');
 
 	// Assess
-	expect(mocks.execSync).toHaveBeenCalledWith(
-		'git show abc123 -- "src/file with spaces.ts"',
+	expect(mocks.execFileSync).toHaveBeenCalledWith(
+		'git',
+		['show', 'abc123', '--', 'src/file with spaces.ts'],
 		{
 			cwd: '/test/path',
 		}
@@ -64,7 +66,7 @@ it('properly quotes file path with spaces', () => {
 
 it('handles empty diff output', () => {
 	// Prepare
-	mocks.execSync.mockReturnValue(Buffer.from(''));
+	mocks.execFileSync.mockReturnValue(Buffer.from(''));
 
 	// Act
 	const result = getFileDiff('/test/path', 'abc123', 'src/file.ts');
@@ -75,7 +77,7 @@ it('handles empty diff output', () => {
 
 it('handles non-Error exceptions', () => {
 	// Prepare
-	mocks.execSync.mockImplementation(() => {
+	mocks.execFileSync.mockImplementation(() => {
 		throw 'String error';
 	});
 

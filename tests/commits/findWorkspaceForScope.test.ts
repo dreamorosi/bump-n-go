@@ -27,6 +27,11 @@ it('matches a scope to the directory name', () => {
 	expect(findWorkspaceForScope('plugin', workspaces)).toBe(plugin);
 });
 
+it('matches a scope to the full package name', () => {
+	// Act & Assess
+	expect(findWorkspaceForScope('@scope/tool-plugin', workspaces)).toBe(plugin);
+});
+
 it('prefers a short name match over a directory match', () => {
 	// Prepare
 	const named = workspace('plugin', '/repo/packages/other');

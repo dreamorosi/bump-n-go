@@ -78,17 +78,14 @@ const main = async (): Promise<void> => {
 	}
 };
 
+const isCliEntrypoint = (scriptPath: string, moduleUrl: string): boolean =>
+	scriptPath !== '' &&
+	(moduleUrl.endsWith(scriptPath) || scriptPath.endsWith('bump-n-go'));
+
 // Run the CLI
 const scriptPath = process.argv[1] || '';
-if (
-	import.meta.url.endsWith(scriptPath) ||
-	import.meta.url === `file://${scriptPath}` ||
-	scriptPath.endsWith('bump-n-go')
-) {
-	main().catch((error) => {
-		console.error('Unhandled error:', error);
-		process.exit(1);
-	});
+if (isCliEntrypoint(scriptPath, import.meta.url)) {
+	void main();
 }
 
-export { cli, main };
+export { cli, main, isCliEntrypoint };

@@ -64,17 +64,22 @@ const linkifyCommitReferences = (
  *
  * @param workspaces - record of all workspaces with their commits
  * @param baseUrl - the base repository URL for generating commit links
+ * @param rootPath - optional repository root used to identify single-package repos
  * @returns object containing main and workspace-specific changelog sections
  */
 const generateChangelogSections = (
 	workspaces: Record<string, Workspace>,
-	baseUrl: string
+	baseUrl: string,
+	rootPath?: string
 ): ChangelogSections => {
 	const linesSectionsByType: SectionsByType = new Map();
 	const linesSectionsByWorkspace: SectionsByWorkspace = new Map();
 
 	// Detect if this is a single-package repository
-	const isSinglePackageRepo = Object.keys(workspaces).length === 1;
+	const workspaceEntries = Object.values(workspaces);
+	const isSinglePackageRepo =
+		workspaceEntries.length === 1 &&
+		(rootPath === undefined || workspaceEntries[0]?.path === rootPath);
 
 	for (const workspace of Object.values(workspaces)) {
 		if (!workspace.changed) {
@@ -104,18 +109,15 @@ const generateChangelogSections = (
 			}
 
 			// Track sections by workspace for workspace-specific changelogs (all packages)
-			if (!linesSectionsByWorkspace.has(workspace.shortName)) {
-				linesSectionsByWorkspace.set(workspace.shortName, new Map());
+			let workspaceSections = linesSectionsByWorkspace.get(workspace.shortName);
+			if (!workspaceSections) {
+				workspaceSections = new Map();
+				linesSectionsByWorkspace.set(workspace.shortName, workspaceSections);
 			}
-			const workspaceSections = linesSectionsByWorkspace.get(
-				workspace.shortName
-			);
-			if (workspaceSections) {
-				if (!workspaceSections.has(sectionHeader)) {
-					workspaceSections.set(sectionHeader, []);
-				}
-				workspaceSections.get(sectionHeader)?.push(`- ${linkedSubject}`);
+			if (!workspaceSections.has(sectionHeader)) {
+				workspaceSections.set(sectionHeader, []);
 			}
+			workspaceSections.get(sectionHeader)?.push(`- ${linkedSubject}`);
 		}
 	}
 
@@ -296,7 +298,8 @@ const updateChangelogs = (
 ): void => {
 	const { mainSections, workspaceSections } = generateChangelogSections(
 		workspaces,
-		baseUrl
+		baseUrl,
+		rootPath
 	);
 
 	// Update root changelog

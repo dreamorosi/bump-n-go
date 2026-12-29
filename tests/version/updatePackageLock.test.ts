@@ -89,7 +89,7 @@ it('updates workspace package versions in package-lock.json', () => {
 	);
 });
 
-it('skips root package when updating lockfile', () => {
+it('updates root package when the workspace is the repository root', () => {
 	// Prepare
 	const workspace: Workspace = {
 		name: 'root',
@@ -127,9 +127,164 @@ it('skips root package when updating lockfile', () => {
 		'{\n\t"name": "root",\n\t"version": "2.0.0"\n}\n',
 		'utf-8'
 	);
-	expect(mocks.writeFileSync).not.toHaveBeenCalledWith(
-		expect.stringContaining('package-lock.json'),
-		expect.any(String),
+	const expectedLockfile = {
+		name: 'root',
+		version: '2.0.0',
+		packages: {
+			'': { name: 'root', version: '2.0.0' },
+		},
+	};
+	expect(mocks.writeFileSync).toHaveBeenCalledWith(
+		'/test/package-lock.json',
+		`${JSON.stringify(expectedLockfile, null, 2)}\n`,
+		'utf-8'
+	);
+});
+
+it('updates intra-workspace dependency ranges in package-lock.json', () => {
+	// Prepare
+	const workspace1: Workspace = {
+		name: 'package-a',
+		shortName: 'package-a',
+		path: '/test/packages/package-a',
+		version: '1.0.0',
+		changed: true,
+		commits: [],
+		dependencyNames: ['package-b'],
+		isPrivate: false,
+	};
+	const workspace2: Workspace = {
+		name: 'package-b',
+		shortName: 'package-b',
+		path: '/test/packages/package-b',
+		version: '1.0.0',
+		changed: true,
+		commits: [],
+		dependencyNames: [],
+		isPrivate: false,
+	};
+	const workspaces = { 'package-a': workspace1, 'package-b': workspace2 };
+	const lockfile = {
+		name: 'root',
+		version: '1.0.0',
+		packages: {
+			'': { name: 'root', version: '1.0.0' },
+			'packages/package-a': {
+				name: 'package-a',
+				version: '1.0.0',
+				dependencies: {
+					'package-b': '^1.0.0',
+					lodash: '^4.0.0',
+				},
+				devDependencies: {
+					'package-b': 'workspace:*',
+				},
+			},
+			'packages/package-b': {
+				name: 'package-b',
+				version: '1.0.0',
+			},
+		},
+	};
+
+	mocks.join
+		.mockReturnValueOnce('/test/packages/package-a/package.json')
+		.mockReturnValueOnce('/test/packages/package-b/package.json')
+		.mockReturnValueOnce('/test/package-lock.json');
+	mocks.existsSync.mockReturnValue(true);
+	mocks.readFileSync
+		.mockReturnValueOnce('{"name":"package-a","version":"1.0.0"}')
+		.mockReturnValueOnce('{"name":"package-b","version":"1.0.0"}')
+		.mockReturnValueOnce(JSON.stringify(lockfile));
+
+	// Act
+	bumpVersions('/test', workspaces, '2.1.0');
+
+	// Assess
+	const expectedLockfile = {
+		name: 'root',
+		version: '1.0.0',
+		packages: {
+			'': { name: 'root', version: '1.0.0' },
+			'packages/package-a': {
+				name: 'package-a',
+				version: '2.1.0',
+				dependencies: {
+					'package-b': '^2.1.0',
+					lodash: '^4.0.0',
+				},
+				devDependencies: {
+					'package-b': 'workspace:*',
+				},
+			},
+			'packages/package-b': {
+				name: 'package-b',
+				version: '2.1.0',
+			},
+		},
+	};
+	expect(mocks.writeFileSync).toHaveBeenCalledWith(
+		'/test/package-lock.json',
+		`${JSON.stringify(expectedLockfile, null, 2)}\n`,
+		'utf-8'
+	);
+});
+
+it('updates legacy dependency entries in package-lock.json', () => {
+	// Prepare
+	const workspace: Workspace = {
+		name: 'package-a',
+		shortName: 'package-a',
+		path: '/test/packages/package-a',
+		version: '1.0.0',
+		changed: true,
+		commits: [],
+		dependencyNames: [],
+		isPrivate: false,
+	};
+	const workspaces = { 'package-a': workspace };
+	const lockfile = {
+		name: 'root',
+		version: '1.0.0',
+		packages: {
+			'': { name: 'root', version: '1.0.0' },
+		},
+		dependencies: {
+			'package-a': { version: '1.0.0' },
+			'package-b': null,
+			'package-c': 'invalid',
+			external: { version: '2.0.0' },
+		},
+	};
+
+	mocks.join
+		.mockReturnValueOnce('/test/packages/package-a/package.json')
+		.mockReturnValueOnce('/test/package-lock.json');
+	mocks.existsSync.mockReturnValue(true);
+	mocks.readFileSync
+		.mockReturnValueOnce('{"name":"package-a","version":"1.0.0"}')
+		.mockReturnValueOnce(JSON.stringify(lockfile));
+
+	// Act
+	bumpVersions('/test', workspaces, '2.0.0');
+
+	// Assess
+	const expectedLockfile = {
+		name: 'root',
+		version: '1.0.0',
+		packages: {
+			'': { name: 'root', version: '1.0.0' },
+		},
+		dependencies: {
+			'package-a': { version: '2.0.0' },
+			'package-b': null,
+			'package-c': 'invalid',
+			external: { version: '2.0.0' },
+		},
+	};
+	expect(mocks.writeFileSync).toHaveBeenCalledWith(
+		'/test/package-lock.json',
+		`${JSON.stringify(expectedLockfile, null, 2)}\n`,
 		'utf-8'
 	);
 });
