@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/dreamorosi/bump-n-go/compare/v0.3.1...v0.3.2) (2026-12-29)
+
+### Bug Fixes
+
+- update dependencies and harden release tooling ([#25](https://github.com/dreamorosi/bump-n-go/issues/25)) ([29346e5](https://github.com/dreamorosi/bump-n-go/commit/29346e570384acb9367b2c7970c6fd13bd338cbc))
+
+
 ## [0.3.1](https://github.com/dreamorosi/bump-n-go/compare/v0.3.0...v0.3.1) (2026-11-02)
 
 ### Bug Fixes
