@@ -81,11 +81,10 @@ it('updates both root and workspace changelogs', () => {
 			'## [1.0.0](https://github.com/user/repo/releases/tag/v1.0.0) (2024-03-15)'
 		);
 		expect(rootCall[1]).toContain('### Features');
-		// In a single-package repository, package name prefix should be omitted
+		// Workspace is not at root, so this is a monorepo and includes the prefix
 		expect(rootCall[1]).toContain(
-			'- Add new feature ([abc1234](https://github.com/user/repo/commit/abc1234))'
+			'- **test-package** Add new feature ([abc1234](https://github.com/user/repo/commit/abc1234))'
 		);
-		expect(rootCall[1]).not.toContain('**test-package**');
 	} else {
 		throw new Error('Root changelog call not found');
 	}
@@ -414,7 +413,10 @@ it('handles single-package repos without duplicating changelog', () => {
 	);
 	expect(rootCall).toBeDefined();
 	if (rootCall) {
-		expect(rootCall[1]).toContain('Add single package feature');
+		expect(rootCall[1]).toContain(
+			'- Add single package feature ([abc1234](https://github.com/user/repo/commit/abc1234))'
+		);
+		expect(rootCall[1]).not.toContain('**single-package**');
 	} else {
 		throw new Error('Root changelog call not found');
 	}

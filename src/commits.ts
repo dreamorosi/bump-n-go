@@ -2,7 +2,7 @@ import { relative } from 'node:path';
 import { CommitParser } from 'conventional-commits-parser';
 import { ChangeTypeMapping } from './constants.js';
 import { getChangedFiles, getFileDiff } from './git.js';
-import type { RawCommit, Workspace } from './types.js';
+import type { ParsedCommit, RawCommit, Workspace } from './types.js';
 
 /**
  * Parser instance for conventional commits.
@@ -175,9 +175,10 @@ const getAffectedWorkspacesFromChangedFiles = (
  * Finds the workspace a commit scope refers to.
  *
  * A scope matches a workspace by its short name (the package name without
- * its npm scope), or by the name of its directory. The directory match lets
- * a package published as `@scope/tool-plugin` from `packages/plugin` be
- * referred to as `feat(plugin): ...`. A short name match always wins.
+ * its npm scope), its full package name, or the name of its directory. The
+ * directory match lets a package published as `@scope/tool-plugin` from
+ * `packages/plugin` be referred to as `feat(plugin): ...`. A short name match
+ * always wins.
  *
  * @param scope - the commit scope
  * @param workspaces - record of all workspaces keyed by short name
@@ -195,8 +196,42 @@ const findWorkspaceForScope = (
 ): Workspace | undefined =>
 	workspaces[scope] ??
 	Object.values(workspaces).find(
-		(workspace) => workspace.path.split(/[\\/]/).filter(Boolean).pop() === scope
+		(workspace) =>
+			workspace.name === scope ||
+			workspace.path.split(/[\\/]/).filter(Boolean).pop() === scope
 	);
+
+/**
+ * Escapes a string so it can be used literally inside a RegExp.
+ */
+const escapeRegExp = (value: string): string =>
+	value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Checks whether a commit subject mentions a dependency name as a standalone
+ * package name rather than as a substring of another package name.
+ *
+ * @param subject - the commit subject
+ * @param depName - the dependency package name to look for
+ * @returns true when the dependency is mentioned as a whole package name
+ */
+const matchesDependencyName = (subject: string, depName: string): boolean => {
+	const pattern = new RegExp(
+		`(?<![a-zA-Z0-9@._/-])${escapeRegExp(depName)}(?![a-zA-Z0-9@._/-])`
+	);
+	return pattern.test(subject);
+};
+
+/**
+ * Adds a commit to a workspace and marks it as changed.
+ */
+const addCommitToWorkspace = (
+	workspace: Workspace,
+	commit: ParsedCommit
+): void => {
+	workspace.changed = true;
+	workspace.commits.push(commit);
+};
 
 /**
  * Parses raw commits and associates them with affected workspaces.
@@ -255,15 +290,18 @@ const parseCommits = (
 			continue;
 		}
 
+		const breaking = notes.some((note) =>
+			['BREAKING CHANGE', 'BREAKING CHANGES'].includes(note.title)
+		);
+
 		// For single-package repos, assign all valid commits to the root workspace
 		if (isSinglePackageRepo && rootWorkspace) {
-			rootWorkspace.changed = true;
-			rootWorkspace.commits.push({
+			addCommitToWorkspace(rootWorkspace, {
 				subject,
 				type,
 				scope: scope || rootWorkspace.shortName,
 				notes,
-				breaking: notes.some((note) => note.title === 'BREAKING CHANGE'),
+				breaking,
 				hash: commit.hash,
 			});
 			workspaceChanged = true;
@@ -278,13 +316,12 @@ const parseCommits = (
 		// Find matching package for scoped commits
 		const pkg = findWorkspaceForScope(scope, workspaces);
 		if (pkg) {
-			pkg.changed = true;
-			pkg.commits.push({
+			addCommitToWorkspace(pkg, {
 				subject,
 				type,
 				scope,
 				notes,
-				breaking: notes.some((note) => note.title === 'BREAKING CHANGE'),
+				breaking,
 				hash: commit.hash,
 			});
 
@@ -304,40 +341,47 @@ const parseCommits = (
 				);
 
 				for (const workspace of affectedWorkspaces) {
-					if (!workspace.isPrivate) {
-						workspace.changed = true;
-						workspace.commits.push({
-							subject,
-							type,
-							scope,
-							notes,
-							breaking: notes.some((note) => note.title === 'BREAKING CHANGE'),
-							hash: commit.hash,
-						});
-						workspaceChanged = true;
-					}
+					addCommitToWorkspace(workspace, {
+						subject,
+						type,
+						scope,
+						notes,
+						breaking,
+						hash: commit.hash,
+					});
+					workspaceChanged = true;
 				}
 			} else {
-				// Handle individual dependency updates (existing logic)
-				for (const pkg of Object.values(workspaces)) {
-					if (pkg.isPrivate) continue;
-					for (const depName of pkg.dependencyNames) {
-						if (subject.includes(depName) && !pkg.isPrivate) {
-							pkg.changed = true;
-							pkg.commits.push({
-								subject,
-								type,
-								scope,
-								notes,
-								breaking: notes.some(
-									(note) => note.title === 'BREAKING CHANGE'
-								),
-								hash: commit.hash,
-							});
-							workspaceChanged = true;
-							break;
-						}
-					}
+				// Prefer the actual changed files when git data is available
+				const changedFiles = commit.hash
+					? getChangedFiles(rootPath, commit.hash)
+					: [];
+				const affectedWorkspaces =
+					changedFiles.length > 0
+						? getAffectedWorkspacesFromChangedFiles(
+								changedFiles,
+								workspaces,
+								rootPath,
+								commit.hash as string
+							)
+						: Object.values(workspaces).filter(
+								(workspace) =>
+									!workspace.isPrivate &&
+									workspace.dependencyNames.some((depName) =>
+										matchesDependencyName(subject, depName)
+									)
+							);
+
+				for (const workspace of affectedWorkspaces) {
+					addCommitToWorkspace(workspace, {
+						subject,
+						type,
+						scope,
+						notes,
+						breaking,
+						hash: commit.hash,
+					});
+					workspaceChanged = true;
 				}
 			}
 		}

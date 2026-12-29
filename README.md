@@ -111,14 +111,15 @@ The tool recognizes these conventional commit types:
 | Type                     | Version Bump | Changelog Section        |
 | ------------------------ | ------------ | ------------------------ |
 | `feat` / `feature`       | minor        | Features                 |
+| `improv`                 | minor        | Improvements             |
 | `fix`                    | patch        | Bug Fixes                |
-| `refactor`               | patch        | Code Refactoring         |
-| `perf`                   | patch        | Performance Improvements |
-| `chore`                  | patch        | Chores                   |
+| `refactor`               | patch        | Improvements             |
+| `perf`                   | patch        | Improvements             |
+| `chore`                  | patch        | Maintenance              |
 | `build`                  | patch        | Build System             |
-| `BREAKING CHANGE` or `!` | major        | BREAKING CHANGES         |
+| `BREAKING CHANGE` or `!` | major        | Commit's type section    |
 
-**Note:** `ci`, `test`, `docs`, and `style` commits are excluded from version bumps and changelogs as they represent  work that doesn't affect end-user functionality.
+**Note:** `ci`, `test`, `docs`, and `style` commits are excluded from version bumps and changelogs as they represent work that doesn't affect end-user functionality. Breaking changes also accept the plural `BREAKING CHANGES` footer and are listed under their commit type section while triggering a major bump.
 
 ### Commit Format
 
@@ -168,7 +169,7 @@ Or with object format:
 
 pnpm reads its workspaces from `pnpm-workspace.yaml`. Add the same globs to `workspaces` in the root `package.json` too, so bump-n-go can find them; pnpm ignores the field.
 
-In a monorepo, a commit belongs to the workspace its scope names. The scope can be the package name without its npm scope (`tool-plugin` for `@scope/tool-plugin`) or the workspace's directory name (`plugin` for `packages/plugin`). Commits without a scope, or with a scope that matches no workspace, don't appear in changelogs.
+In a monorepo, a commit belongs to the workspace its scope names. The scope can be the package name without its npm scope (`tool-plugin` for `@scope/tool-plugin`), the full package name (`@scope/tool-plugin`), or the workspace's directory name (`plugin` for `packages/plugin`). Commits without a scope, or with a scope that matches no workspace, don't appear in changelogs.
 
 ### Single-Package Repositories
 
@@ -222,7 +223,7 @@ A package without a `version` field gets one right after `name`.
 The tool automatically excludes certain types of changes from changelogs:
 
 - **Development Dependencies**: Changes to `devDependencies` don't appear in changelogs
-- **Internal Tooling**: Build, CI, and development-related commits are filtered out
+- **CI, Docs, Style, and Test Commits**: Filtered out of version bumps and changelogs
 - **Private Package Changes**: Private packages don't contribute to the main changelog
 
 ### Root CHANGELOG.md

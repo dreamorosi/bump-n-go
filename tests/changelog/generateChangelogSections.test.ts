@@ -297,7 +297,11 @@ it('omits package name prefix in single-package repository', () => {
 	const baseUrl = 'https://github.com/user/repo';
 
 	// Act
-	const result = generateChangelogSections(workspaces, baseUrl);
+	const result = generateChangelogSections(
+		workspaces,
+		baseUrl,
+		'/test/single-package'
+	);
 
 	// Assess
 	expect(result.mainSections).toContain('### Features');
@@ -309,6 +313,39 @@ it('omits package name prefix in single-package repository', () => {
 		'- Fix bug ([def5678](https://github.com/user/repo/commit/def5678))'
 	);
 	expect(result.mainSections).not.toContain('**single-package**');
+});
+
+it('includes package name prefix for a single-workspace monorepo', () => {
+	// Prepare
+	const workspace: Workspace = {
+		name: 'workspace-package',
+		shortName: 'workspace-package',
+		path: '/test/packages/workspace-package',
+		version: '1.0.0',
+		changed: true,
+		commits: [
+			{
+				subject: 'Add new feature',
+				type: 'feat',
+				scope: 'core',
+				breaking: false,
+				notes: [],
+				hash: 'abc1234',
+			},
+		],
+		dependencyNames: [],
+		isPrivate: false,
+	};
+	const workspaces = { 'workspace-package': workspace };
+	const baseUrl = 'https://github.com/user/repo';
+
+	// Act
+	const result = generateChangelogSections(workspaces, baseUrl, '/test');
+
+	// Assess
+	expect(result.mainSections).toContain(
+		'- **workspace-package** Add new feature'
+	);
 });
 
 it('includes package name prefix in monorepo with multiple packages', () => {

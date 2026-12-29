@@ -21,13 +21,10 @@ const detectFormatting = (
 	// Look for the first indented line to detect indentation style
 	const lines = originalContent.split('\n');
 	for (const line of lines) {
-		if (line.length > 0 && (line.startsWith('\t') || line.startsWith(' '))) {
-			// Found an indented line, analyze its indentation
-			const match = line.match(/^(\s+)/);
-			if (match?.[1]) {
-				const indent = match[1];
-				return { indent, hasTrailingNewline };
-			}
+		if (line.startsWith('\t') || line.startsWith(' ')) {
+			// Found an indented line, use its leading whitespace as the indent
+			const indent = line.slice(0, line.length - line.trimStart().length);
+			return { indent, hasTrailingNewline };
 		}
 	}
 
@@ -101,6 +98,43 @@ const withVersionAfterName = (
 	return ordered;
 };
 
+const dependencyTypes = [
+	'dependencies',
+	'devDependencies',
+	'peerDependencies',
+] as const;
+
+/**
+ * Updates intra-workspace dependency ranges in a dependency-bearing object.
+ *
+ * @param target - object containing dependency sections (package.json or lock entry)
+ * @param workspaceNames - names of all workspaces in the repository
+ * @param newVersion - the new version to apply
+ */
+const updateIntraWorkspaceDependencies = (
+	target: Record<string, unknown>,
+	workspaceNames: Set<string>,
+	newVersion: string
+): void => {
+	for (const depType of dependencyTypes) {
+		const deps = target[depType];
+		if (!deps || typeof deps !== 'object') continue;
+
+		const dependencyMap = deps as Record<string, unknown>;
+		for (const [depName, currentRange] of Object.entries(dependencyMap)) {
+			// Skip protocol specifiers (workspace:, catalog:, file:, link:, npm:, ...).
+			// They aren't version ranges, and the package manager resolves them.
+			if (
+				workspaceNames.has(depName) &&
+				typeof currentRange === 'string' &&
+				!isProtocolSpecifier(currentRange)
+			) {
+				dependencyMap[depName] = preserveVersionRange(currentRange, newVersion);
+			}
+		}
+	}
+};
+
 /**
  * Updates a workspace's package.json file with new version and dependency versions.
  *
@@ -132,38 +166,10 @@ const updateWorkspacePackageJson = (
 	versioned.version = newVersion;
 
 	// Update intra-project dependencies
-	const dependencyTypes = [
-		'dependencies',
-		'devDependencies',
-		'peerDependencies',
-	] as const;
-
-	for (const depType of dependencyTypes) {
-		if (!versioned[depType]) continue;
-
-		for (const [depName, currentRange] of Object.entries(versioned[depType])) {
-			// Skip protocol specifiers (workspace:, catalog:, file:, link:, npm:, ...).
-			// They aren't version ranges, and the package manager resolves them.
-			if (
-				typeof currentRange === 'string' &&
-				isProtocolSpecifier(currentRange)
-			) {
-				continue;
-			}
-
-			// Check if this dependency is one of our workspace packages
-			const matchingWorkspace = Object.values(allWorkspaces).find(
-				(ws) => ws.name === depName
-			);
-
-			if (matchingWorkspace && typeof currentRange === 'string') {
-				versioned[depType][depName] = preserveVersionRange(
-					currentRange,
-					newVersion
-				);
-			}
-		}
-	}
+	const workspaceNames = new Set(
+		Object.values(allWorkspaces).map((ws) => ws.name)
+	);
+	updateIntraWorkspaceDependencies(versioned, workspaceNames, newVersion);
 
 	// Write back with preserved formatting
 	const jsonContent = JSON.stringify(versioned, null, indent);
@@ -175,7 +181,8 @@ const updateWorkspacePackageJson = (
  * Updates the package-lock.json file with new workspace versions.
  *
  * Scans the lockfile for workspace packages and updates their version
- * references to maintain consistency with the new version.
+ * references and intra-workspace dependency ranges to maintain consistency
+ * with the new version.
  *
  * @param rootPath - the root path of the monorepo
  * @param newVersion - the new version to set
@@ -196,21 +203,57 @@ const updatePackageLock = (
 	const workspaceNames = new Set(
 		Object.values(allWorkspaces).map((ws) => ws.name)
 	);
+	const hasRootWorkspace = Object.values(allWorkspaces).some(
+		(ws) => ws.path === rootPath
+	);
+
+	if (hasRootWorkspace) {
+		lockfile.version = newVersion;
+		updated = true;
+	}
 
 	// Update package references in the lockfile
 	if (lockfile.packages) {
 		for (const [pkgPath, pkgInfo] of Object.entries(lockfile.packages)) {
-			if (typeof pkgInfo !== 'object' || !pkgInfo || !('name' in pkgInfo))
+			if (typeof pkgInfo !== 'object' || !pkgInfo) continue;
+
+			const lockEntry = pkgInfo as Record<string, unknown>;
+
+			if (pkgPath === '') {
+				if (hasRootWorkspace) {
+					lockEntry.version = newVersion;
+					updateIntraWorkspaceDependencies(
+						lockEntry,
+						workspaceNames,
+						newVersion
+					);
+					updated = true;
+				}
 				continue;
+			}
+
+			if (!('name' in pkgInfo)) continue;
 
 			const packageName = (pkgInfo as { name: string }).name;
 
-			// Skip root package (empty string path)
-			if (pkgPath === '') continue;
-
 			// Check if this package is one of our workspaces by name
-			if (workspaceNames.has(packageName) && 'version' in pkgInfo) {
-				(pkgInfo as { version: string }).version = newVersion;
+			if (workspaceNames.has(packageName)) {
+				lockEntry.version = newVersion;
+				updateIntraWorkspaceDependencies(lockEntry, workspaceNames, newVersion);
+				updated = true;
+			}
+		}
+	}
+
+	// Update legacy npm v1 lockfile dependency entries
+	if (lockfile.dependencies) {
+		for (const [depName, depInfo] of Object.entries(lockfile.dependencies)) {
+			if (
+				depInfo &&
+				typeof depInfo === 'object' &&
+				workspaceNames.has(depName)
+			) {
+				(depInfo as { version: string }).version = newVersion;
 				updated = true;
 			}
 		}
@@ -257,8 +300,8 @@ export {
 	bumpVersions,
 	detectFormatting,
 	isProtocolSpecifier,
-	withVersionAfterName,
 	preserveVersionRange,
-	updateWorkspacePackageJson,
 	updatePackageLock,
+	updateWorkspacePackageJson,
+	withVersionAfterName,
 };

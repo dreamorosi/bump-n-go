@@ -11,11 +11,7 @@ export default defineConfig({
 				lines: 100,
 			},
 			include: ['src/**'],
-			exclude: [
-				...coverageConfigDefaults.exclude,
-				'src/types.ts',
-				'src/cli.ts',
-			],
+			exclude: [...coverageConfigDefaults.exclude, 'src/types.ts'],
 		},
 		setupFiles: ['./tests/setupEnv.ts'],
 	},

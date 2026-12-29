@@ -34,12 +34,14 @@ const readWorkspaces = (root: string): Record<string, Workspace> => {
 		patterns = workspaces.packages;
 	}
 
-	const packageDirs: string[] = [];
+	const packageDirs = new Set<string>();
 
 	// Find all matching package directories using glob patterns
 	for (const pattern of patterns) {
 		const matches = globSync(pattern, { cwd: root });
-		packageDirs.push(...matches);
+		for (const match of matches) {
+			packageDirs.add(match);
+		}
 	}
 
 	// Read package.json from each directory and build workspace data
@@ -52,8 +54,10 @@ const readWorkspaces = (root: string): Record<string, Workspace> => {
 			const shortName = pkgName.split('/').pop(); // Extract name from @scope/name format
 			const dependencyNames = Object.keys(pkg.dependencies || {});
 			const isPrivate = pkg.private || false;
+			// Keep all workspaces when two scoped packages share a short name
+			const key = shortName in workspacesData ? pkgName : shortName;
 
-			workspacesData[shortName] = {
+			workspacesData[key] = {
 				name: pkg.name,
 				shortName: shortName,
 				path: join(root, dir),

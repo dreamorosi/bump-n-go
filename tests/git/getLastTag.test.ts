@@ -2,11 +2,11 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { getLastTag } from '../../src/git.js';
 
 const mocks = vi.hoisted(() => ({
-	execSync: vi.fn(),
+	execFileSync: vi.fn(),
 }));
 
 vi.mock('node:child_process', () => ({
-	execSync: mocks.execSync,
+	execFileSync: mocks.execFileSync,
 }));
 
 beforeEach(() => {
@@ -15,14 +15,15 @@ beforeEach(() => {
 
 it('returns the last tag when available', () => {
 	// Prepare
-	mocks.execSync.mockReturnValue(Buffer.from('v1.2.3\n'));
+	mocks.execFileSync.mockReturnValue(Buffer.from('v1.2.3\n'));
 
 	// Act
 	const result = getLastTag('/test/path');
 
 	// Assess
-	expect(mocks.execSync).toHaveBeenCalledWith(
-		'git describe --tags --abbrev=0',
+	expect(mocks.execFileSync).toHaveBeenCalledWith(
+		'git',
+		['describe', '--tags', '--abbrev=0'],
 		{
 			cwd: '/test/path',
 		}
@@ -32,7 +33,7 @@ it('returns the last tag when available', () => {
 
 it('returns null when no tags are found', () => {
 	// Prepare
-	mocks.execSync.mockImplementation(() => {
+	mocks.execFileSync.mockImplementation(() => {
 		throw new Error('No tags found');
 	});
 
@@ -40,8 +41,9 @@ it('returns null when no tags are found', () => {
 	const result = getLastTag('/test/path');
 
 	// Assess
-	expect(mocks.execSync).toHaveBeenCalledWith(
-		'git describe --tags --abbrev=0',
+	expect(mocks.execFileSync).toHaveBeenCalledWith(
+		'git',
+		['describe', '--tags', '--abbrev=0'],
 		{
 			cwd: '/test/path',
 		}
@@ -51,7 +53,7 @@ it('returns null when no tags are found', () => {
 
 it('trims whitespace from tag output', () => {
 	// Prepare
-	mocks.execSync.mockReturnValue(Buffer.from('  v2.0.0  \n\t  '));
+	mocks.execFileSync.mockReturnValue(Buffer.from('  v2.0.0  \n\t  '));
 
 	// Act
 	const result = getLastTag('/test/path');
@@ -62,7 +64,7 @@ it('trims whitespace from tag output', () => {
 
 it('handles non-Error exceptions', () => {
 	// Prepare
-	mocks.execSync.mockImplementation(() => {
+	mocks.execFileSync.mockImplementation(() => {
 		throw 'String error';
 	});
 
