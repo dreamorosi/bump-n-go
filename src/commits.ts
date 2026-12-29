@@ -5,6 +5,15 @@ import { getChangedFiles, getFileDiff } from './git.js';
 import type { ParsedCommit, RawCommit, Workspace } from './types.js';
 
 /**
+ * Footer keywords that mark a commit as a breaking change.
+ */
+const breakingChangeKeywords = [
+	'BREAKING CHANGE',
+	'BREAKING-CHANGE',
+	'BREAKING CHANGES',
+];
+
+/**
  * Parser instance for conventional commits.
  *
  * Configured to parse commit messages according to conventional commit format
@@ -14,7 +23,7 @@ const parser = new CommitParser({
 	headerPattern: /^(\w*)(?:\(([^)]*)\))?: (.*)$/,
 	headerCorrespondence: ['type', 'scope', 'subject'],
 	breakingHeaderPattern: /^(\w*)(?:\(([^)]*)\))?!: (.*)$/,
-	noteKeywords: ['BREAKING CHANGE', 'BREAKING CHANGES'],
+	noteKeywords: breakingChangeKeywords,
 });
 
 /**
@@ -291,7 +300,7 @@ const parseCommits = (
 		}
 
 		const breaking = notes.some((note) =>
-			['BREAKING CHANGE', 'BREAKING CHANGES'].includes(note.title)
+			breakingChangeKeywords.includes(note.title)
 		);
 
 		// For single-package repos, assign all valid commits to the root workspace
