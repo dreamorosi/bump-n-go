@@ -119,7 +119,7 @@ The tool recognizes these conventional commit types:
 | `build`                  | patch        | Build System             |
 | `BREAKING CHANGE` or `!` | major        | Commit's type section    |
 
-**Note:** `ci`, `test`, `docs`, and `style` commits are excluded from version bumps and changelogs as they represent work that doesn't affect end-user functionality. Breaking changes also accept the plural `BREAKING CHANGES` footer and are listed under their commit type section while triggering a major bump.
+**Note:** `ci`, `test`, `docs`, and `style` commits are excluded from version bumps and changelogs as they represent work that doesn't affect end-user functionality. Breaking changes also accept the `BREAKING-CHANGE` and `BREAKING CHANGES` footers and are listed under their commit type section while triggering a major bump.
 
 ### Commit Format
 

@@ -224,34 +224,37 @@ it('detects breaking changes from notes', () => {
 	);
 });
 
-it('detects breaking changes from plural BREAKING CHANGES notes', () => {
-	// Prepare
-	const commits: RawCommit[] = [
-		{
-			hash: 'abc123',
-			subject: 'feat(workspace-a): add breaking feature',
-			body: 'BREAKING CHANGES: API has changed significantly',
-		},
-	];
-	const workspace1: Workspace = {
-		name: 'workspace-a',
-		shortName: 'workspace-a',
-		path: '/test/packages/workspace-a',
-		version: '1.0.0',
-		changed: false,
-		commits: [],
-		dependencyNames: [],
-		isPrivate: false,
-	};
-	const workspaces = { 'workspace-a': workspace1 };
-	const rootPath = '/test';
+it.each(['BREAKING-CHANGE', 'BREAKING CHANGES'])(
+	'detects breaking changes from %s notes',
+	(keyword) => {
+		// Prepare
+		const commits: RawCommit[] = [
+			{
+				hash: 'abc123',
+				subject: 'fix(workspace-a): change behavior',
+				body: `${keyword}: API has changed significantly`,
+			},
+		];
+		const workspace1: Workspace = {
+			name: 'workspace-a',
+			shortName: 'workspace-a',
+			path: '/test/packages/workspace-a',
+			version: '1.0.0',
+			changed: false,
+			commits: [],
+			dependencyNames: [],
+			isPrivate: false,
+		};
+		const workspaces = { 'workspace-a': workspace1 };
+		const rootPath = '/test';
 
-	// Act
-	const result = parseCommits(commits, workspaces, rootPath);
+		// Act
+		const result = parseCommits(commits, workspaces, rootPath);
 
-	// Assess
-	expect(result.workspaces['workspace-a'].commits[0].breaking).toBe(true);
-});
+		// Assess
+		expect(result.workspaces['workspace-a'].commits[0].breaking).toBe(true);
+	}
+);
 
 it('handles dependabot group commits', () => {
 	// Prepare
