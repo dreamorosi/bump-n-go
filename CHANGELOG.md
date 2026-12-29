@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.3](https://github.com/dreamorosi/bump-n-go/compare/v0.3.2...v0.3.3) (2026-12-29)
+
+### Bug Fixes
+
+- detect BREAKING-CHANGE footers and sync unnamed lockfile entries ([#27](https://github.com/dreamorosi/bump-n-go/issues/27)) ([9f9d67e](https://github.com/dreamorosi/bump-n-go/commit/9f9d67ed764177cafe7915b8cfac15b0a1286702))
+
+
 ## [0.3.2](https://github.com/dreamorosi/bump-n-go/compare/v0.3.1...v0.3.2) (2026-12-29)
 
 ### Bug Fixes
