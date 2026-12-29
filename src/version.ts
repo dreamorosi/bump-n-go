@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import type { Workspace } from './types.js';
 
 /**
@@ -182,11 +182,12 @@ const updateWorkspacePackageJson = (
  *
  * Scans the lockfile for workspace packages and updates their version
  * references and intra-workspace dependency ranges to maintain consistency
- * with the new version.
+ * with the new version. Entries are matched by path because npm omits `name`
+ * when it equals the workspace's directory name.
  *
  * @param rootPath - the root path of the monorepo
  * @param newVersion - the new version to set
- * @param allWorkspaces - record of all workspaces for name resolution
+ * @param allWorkspaces - record of all workspaces to match against the lockfile
  */
 const updatePackageLock = (
 	rootPath: string,
@@ -202,6 +203,12 @@ const updatePackageLock = (
 	// Create a set of workspace names for faster lookup
 	const workspaceNames = new Set(
 		Object.values(allWorkspaces).map((ws) => ws.name)
+	);
+	// Lockfile keys are relative to the root and always use forward slashes
+	const workspacePaths = new Set(
+		Object.values(allWorkspaces).map((ws) =>
+			relative(rootPath, ws.path).replaceAll('\\', '/')
+		)
 	);
 	const hasRootWorkspace = Object.values(allWorkspaces).some(
 		(ws) => ws.path === rootPath
@@ -232,12 +239,7 @@ const updatePackageLock = (
 				continue;
 			}
 
-			if (!('name' in pkgInfo)) continue;
-
-			const packageName = (pkgInfo as { name: string }).name;
-
-			// Check if this package is one of our workspaces by name
-			if (workspaceNames.has(packageName)) {
+			if (workspacePaths.has(pkgPath)) {
 				lockEntry.version = newVersion;
 				updateIntraWorkspaceDependencies(lockEntry, workspaceNames, newVersion);
 				updated = true;

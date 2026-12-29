@@ -15,8 +15,9 @@ vi.mock('node:fs', () => ({
 	writeFileSync: mocks.writeFileSync,
 }));
 
-vi.mock('node:path', () => ({
+vi.mock('node:path', async (importOriginal) => ({
 	join: mocks.join,
+	relative: (await importOriginal<typeof import('node:path')>()).relative,
 }));
 
 beforeEach(() => {
